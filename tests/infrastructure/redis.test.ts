@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 
-import {
+import redisClient, {
     connectRedis,
     disconnectRedis
 } from "../../backend/src/config/redis";
@@ -17,6 +17,12 @@ import {
     acquireLock,
     releaseLock
 } from "../../backend/src/redis/redisLock";
+
+import {
+    setRedisValue,
+    getRedisValue,
+    removeRedisValue
+} from "../../backend/src/redis/redisHelpers";
 
 // Connect Redis before all tests
 beforeAll(async () => {
@@ -74,6 +80,7 @@ test("Redis cache should delete stored data", async () => {
 
     assert.equal(result, null);
 });
+
 // Test 4: Lock should not be released by another owner
 test("Redis lock should not be released by a different owner", async () => {
     const key = `test:lock-owner:${randomUUID()}`;
@@ -110,4 +117,52 @@ test("Redis lock should expire after its TTL", async () => {
     assert.equal(second, true);
 
     await releaseLock(key, "owner-2");
+});
+
+// Test 6: Store Redis value with expiry
+test("Redis helper should store a value with expiry", async () => {
+    const key = `test:helper:${randomUUID()}`;
+
+    await setRedisValue(key, "LedgerGuard", 60);
+
+    const result = await getRedisValue(key);
+    const ttl = await redisClient.ttl(key);
+
+    assert.equal(result, "LedgerGuard");
+    assert.ok(ttl > 0 && ttl <= 60);
+
+    await removeRedisValue(key);
+});
+
+// Test 7: Reject invalid expiry values
+test("Redis helper should reject invalid expiry values", async () => {
+    const key = `test:invalid-expiry:${randomUUID()}`;
+
+    await assert.rejects(
+        () => setRedisValue(key, "LedgerGuard", 0),
+        /Expiry must be a positive integer/
+    );
+
+    await assert.rejects(
+        () => setRedisValue(key, "LedgerGuard", -10),
+        /Expiry must be a positive integer/
+    );
+
+    await assert.rejects(
+        () => setRedisValue(key, "LedgerGuard", 1.5),
+        /Expiry must be a positive integer/
+    );
+});
+
+// Test 8: Remove Redis value using helper
+test("Redis helper should remove a stored value", async () => {
+    const key = `test:helper-delete:${randomUUID()}`;
+
+    await setRedisValue(key, "LedgerGuard");
+
+    await removeRedisValue(key);
+
+    const result = await getRedisValue(key);
+
+    assert.equal(result, null);
 });
