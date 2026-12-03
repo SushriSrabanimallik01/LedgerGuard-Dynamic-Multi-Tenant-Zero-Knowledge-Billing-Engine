@@ -196,3 +196,12 @@ Workflow location:
 - Transaction management
 - Advanced monitoring and analytics
 Project maintenance update - December 2026
+
+## Service Health Verification
+
+LedgerGuard uses Redis for caching and distributed locking.
+The backend provides a readiness endpoint at GET /ready
+to verify that the application and Redis connection are working.
+Docker Compose manages the backend, MongoDB, Redis,
+Prometheus, Grafana, and Redis Exporter services.
+
