@@ -72,3 +72,5 @@ $q.data.result | Format-List
 
 Prometheus successfully scraped Redis Exporter metrics.
 Redis availability returned 1, and all three configured Redis alert rules loaded successfully.
+
+- Grafana to Prometheus data source connection: Verified successfully through Save & test.
