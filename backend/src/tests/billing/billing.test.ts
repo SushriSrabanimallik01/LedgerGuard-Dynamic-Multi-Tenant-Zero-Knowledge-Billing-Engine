@@ -1,12 +1,13 @@
 import { processPayment } from "../../services/BillingService";
 import BillingRecord from "../../models/BillingRecord";
 import { recordTransaction } from "../../services/ledgerService";
+import { checkIdempotency } from "../../services/idempotencyService";
 
-// Tell Jest to fake BOTH the database model and the ledger service
+// Mock all external dependencies so the test runs fast and offline
 jest.mock("../../models/BillingRecord");
-jest.mock("../../services/LedgerService");
+jest.mock("../../services/ledgerService");
+jest.mock("../../services/idempotencyService");
 
-// Give it 30 seconds just in case
 jest.setTimeout(30000);
 
 describe("Billing Engine Tests", () => {
@@ -17,7 +18,7 @@ describe("Billing Engine Tests", () => {
     const testTxnId = "test_txn_123";
 
     // 1. Fake the idempotency check (no duplicate found)
-    (BillingRecord.findOne as jest.Mock).mockResolvedValue(null);
+    (checkIdempotency as jest.Mock).mockResolvedValue(null);
 
     // 2. Fake the database save
     (BillingRecord.create as jest.Mock).mockResolvedValue({
