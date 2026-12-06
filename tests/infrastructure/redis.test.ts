@@ -166,3 +166,24 @@ test("Redis helper should remove a stored value", async () => {
 
     assert.equal(result, null);
 });
+
+
+// Test 9: Reject invalid Redis lock expiry values
+test("Redis lock should reject invalid expiry values", async () => {
+    const key = `test:invalid-lock:${randomUUID()}`;
+
+    await assert.rejects(
+        () => acquireLock(key, "owner-1", 0),
+        /Lock expiry must be a positive integer/
+    );
+
+    await assert.rejects(
+        () => acquireLock(key, "owner-1", -10),
+        /Lock expiry must be a positive integer/
+    );
+
+    await assert.rejects(
+        () => acquireLock(key, "owner-1", 1.5),
+        /Lock expiry must be a positive integer/
+    );
+});
