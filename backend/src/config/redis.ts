@@ -1,10 +1,14 @@
 
 import "dotenv/config";
 import { createClient } from "redis";
+import { resolveRedisUrl } from "./redisUrl";
 
-// Create Redis client
+// Create Redis client with validated configuration
 const redisClient = createClient({
-    url: process.env.REDIS_URL || "redis://127.0.0.1:6379",
+    url: resolveRedisUrl(process.env.REDIS_URL),
+    socket: {
+        connectTimeout: 5000,
+    },
 });
 
 // Handle Redis errors
