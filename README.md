@@ -131,3 +131,31 @@ LedgerGuard/
 
 This project is currently under active development.
 
+ 
+
+ ---
+
+## ⚙️ Backend: Billing, Analytics & Ledger Engine
+
+The backend is built with **Node.js, Express, TypeScript, and MongoDB**. 
+
+### Key Features:
+- **Idempotency Engine:** Prevents double-charging using MongoDB unique constraints and Purnima's Redis distributed locks.
+- **Ledger System:** Every successful payment automatically writes a permanent, unchangeable record to the `LedgerEntry` collection.
+- **Analytics API:** Uses MongoDB Aggregation pipelines to calculate real-time usage costs per tenant.
+- **Security & Validation:** Strict input validation using `billingValidator.ts` and secure JWT routes.
+
+### 🚀 How to Run the Backend:
+1. Navigate to the backend folder: `cd backend`
+2. Install dependencies: `npm install`
+3. Create a `.env` file with your `MONGO_URI`, `PORT=5000`, and Redis configuration.
+4. Start the server: `npx ts-node src/server.ts`
+
+### 🔌 API Endpoints:
+- `POST /api/pay` - Process a new payment
+- `GET /api/analytics/:tenantId` - Get usage metrics
+- `GET /api/ledger/:tenantId` - View permanent transaction history
+
+### 🧪 Testing:
+- **Automated Unit Tests:** `npm test` (Uses Jest & Mocks)
+- **Load Testing:** `k6 run load-test.js` (Simulates 50 concurrent users)
