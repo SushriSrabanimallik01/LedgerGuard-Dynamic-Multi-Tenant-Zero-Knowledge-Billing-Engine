@@ -1,6 +1,6 @@
-﻿# Infrastructure & Deployment
+# Infrastructure & Deployment
 
-**Module Owner:** Purnima
+**Module Owner:** Purnima  
 **Scope:** Docker configuration, local orchestration, deployment, and infrastructure monitoring.
 
 ## 1. Purpose & Scope
@@ -14,6 +14,7 @@ This directory contains infrastructure configurations and deployment resources f
 - Backend and frontend deployment configuration.
 - Environment configuration and service health checks.
 - Monitoring and infrastructure troubleshooting.
+- Redis backup and recovery management.
 
 ## 2. Infrastructure Components
 
@@ -83,7 +84,9 @@ Before starting the Redis service, verify that its configured external volume ex
 docker volume ls
 ```
 
-If the configured external volume is missing, check the deployment environment and volume configuration before starting the service. Do not replace an existing production volume without verifying its data and backup requirements.
+If the configured external volume is missing, check the deployment environment and volume configuration before starting the service.
+
+Do not replace an existing production volume without verifying its data and backup requirements.
 
 ## 5. Redis Health Verification
 
@@ -118,6 +121,7 @@ docker exec ledgerguard-redis redis-cli INFO memory
 ### Problem 1: Redis Connection Refused
 
 **Possible causes:**
+
 - Redis container is stopped.
 - Redis service has not started.
 - Application is using an incorrect Redis URL.
@@ -155,6 +159,7 @@ docker exec ledgerguard-redis redis-cli CONFIG GET appendonly
 Expected value:
 
 ```text
+appendonly
 yes
 ```
 
@@ -204,8 +209,118 @@ For monitoring verification, target status, Redis availability, and alert rules,
 - [ ] Prometheus and Redis Exporter targets are healthy.
 - [ ] Monitoring alerts are loaded.
 
-## 9. Conclusion
+## 9. Redis Backup and Recovery
 
-This infrastructure documentation provides Redis deployment, persistence verification, health checks, troubleshooting procedures, and monitoring references.
+Redis backup and recovery procedures help protect stored data and restore service availability in case of data loss or infrastructure failure.
 
-These steps help developers verify Redis availability and diagnose common infrastructure issues during local development and deployment.
+### 9.1 Backup Configuration
+
+LedgerGuard uses Redis 7 with Append Only File (AOF) persistence enabled.
+
+Verify persistence:
+
+```powershell
+docker exec ledgerguard-redis redis-cli CONFIG GET appendonly
+```
+
+Expected response:
+
+```text
+appendonly
+yes
+```
+
+### 9.2 Create Redis Backup
+
+Generate an RDB backup file using Redis:
+
+```powershell
+docker exec ledgerguard-redis redis-cli --rdb /tmp/redis-backup.rdb
+```
+
+Copy the backup to the Windows temporary directory:
+
+```powershell
+$BackupFile = Join-Path $env:TEMP "ledgerguard-redis-backup.rdb"
+
+docker cp ledgerguard-redis:/tmp/redis-backup.rdb $BackupFile
+```
+
+Check the backup file:
+
+```powershell
+Get-Item $BackupFile | Select-Object Name, Length, FullName
+```
+
+Remove the temporary backup inside the container after copying:
+
+```powershell
+docker exec ledgerguard-redis rm -f /tmp/redis-backup.rdb
+```
+
+### 9.3 Verify Redis Backup
+
+Copy the backup back into the container for integrity verification:
+
+```powershell
+docker cp "$env:TEMP\ledgerguard-redis-backup.rdb" ledgerguard-redis:/tmp/ledgerguard-redis-backup.rdb
+```
+
+Validate the RDB file:
+
+```powershell
+docker exec ledgerguard-redis redis-check-rdb /tmp/ledgerguard-redis-backup.rdb
+```
+
+A successful validation should display:
+
+```text
+RDB looks OK!
+Checksum OK
+```
+
+After verification, remove the temporary container copy:
+
+```powershell
+docker exec ledgerguard-redis rm -f /tmp/ledgerguard-redis-backup.rdb
+```
+
+### 9.4 Redis Recovery Procedure
+
+Before restoring Redis data, perform recovery during a planned maintenance window.
+
+1. Verify that the backup file exists on the host machine.
+2. Validate the backup using `redis-check-rdb`.
+3. Stop the Redis service.
+4. Preserve the existing Redis data volume and its contents.
+5. Prepare a separate recovery environment with a compatible Redis version.
+6. Place the validated RDB file in the Redis data directory using the filename `dump.rdb`.
+7. Start Redis in the recovery environment.
+8. Verify Redis connectivity using the PING command.
+9. Inspect the restored database and confirm that the expected keys are available.
+
+**Important Recovery Precautions:**
+
+- Never overwrite the existing production Redis volume during recovery preparation.
+- Always preserve the original Redis data before attempting restoration.
+- Redis may use AOF persistence during startup, and existing AOF data can take precedence over an RDB snapshot.
+- Do not mix existing AOF files with a restored RDB file without understanding Redis persistence behavior.
+- Perform recovery testing in an isolated environment before applying it to production.
+
+### 9.5 Backup Maintenance
+
+- Store backups outside the application source directory.
+- Use timestamp-based backup filenames.
+- Verify backup integrity before recovery.
+- Keep multiple backup copies in a secure location.
+- Protect backup files because they may contain sensitive application data.
+- Periodically test the recovery process in a separate environment.
+- Follow appropriate backup retention policies.
+
+These procedures help maintain Redis data protection and improve infrastructure recovery readiness.
+
+## 10. Conclusion
+
+This infrastructure documentation provides Redis deployment, persistent storage configuration, health verification, troubleshooting, monitoring, backup, and recovery procedures.
+
+These practices help developers maintain Redis availability, protect stored data, and diagnose common infrastructure issues during local development and deployment.
