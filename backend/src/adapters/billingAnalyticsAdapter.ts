@@ -5,6 +5,7 @@ import {
   getTrustedTenantId,
   getTrustedTenant
 } from '../middleware/tenantAccess';
+import { verifySignature, VerifySignatureOptions } from '../middleware/verifySignature';
 
 /**
  * Billing & Analytics Security Integration Adapter
@@ -33,15 +34,49 @@ import {
  */
 
 /**
+ * Full Stage 3 billing security pipeline including RSA-PSS signature verification.
+ */
+export const signedBillingSecurityPipeline: RequestHandler[] = [
+  ...billingSecurityPipeline,
+  verifySignature()
+];
+
+export interface SecureBillingRouterOptions {
+  requireSignature?: boolean;
+  signatureOptions?: VerifySignatureOptions;
+}
+
+/**
  * Creates a secured Express Router for Billing operations (POST /pay).
+ * Supports Stage 3 RSA-PSS verification via `options.requireSignature`.
  *
  * @param paymentHandler - Controller handling payment processing (e.g., Bhaskar's handlePayment)
+ * @param options - Optional Stage 3 RSA signature verification settings
  * @returns Express Router ready to be mounted at /api/v1/billing or /api
  */
-export function createSecureBillingRouter(paymentHandler: RequestHandler): Router {
+export function createSecureBillingRouter(
+  paymentHandler: RequestHandler,
+  options?: SecureBillingRouterOptions
+): Router {
   const router = Router();
-  router.post('/pay', ...billingSecurityPipeline, paymentHandler);
+  const pipeline = options?.requireSignature
+    ? [...billingSecurityPipeline, verifySignature(options.signatureOptions)]
+    : billingSecurityPipeline;
+  router.post('/pay', ...pipeline, paymentHandler);
   return router;
+}
+
+/**
+ * Convenience factory creating a Stage 3 RSA-protected Billing Router.
+ */
+export function createSignedBillingRouter(
+  paymentHandler: RequestHandler,
+  signatureOptions?: VerifySignatureOptions
+): Router {
+  return createSecureBillingRouter(paymentHandler, {
+    requireSignature: true,
+    signatureOptions
+  });
 }
 
 /**

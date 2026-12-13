@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import authRoutes from './routes/authRoutes';
 import { generalRateLimiter } from './middleware/rateLimiter';
+import { rawBodyVerify } from './middleware/verifySignature';
 import redisClient from './config/redis';
 import { ApiResponseError, ErrorCode, HttpStatus } from '@shared/types/api.types';
 
@@ -88,7 +89,7 @@ app.set('trust proxy', resolveTrustProxySetting());
 
 // Security and parser middleware
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '10mb', verify: rawBodyVerify }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Apply general rate limiting
@@ -103,6 +104,31 @@ app.get('/health', (_req: Request, res: Response) => {
       timestamp: new Date().toISOString(),
       service: 'LedgerGuard',
       redis: redisClient.isReady || redisClient.isOpen ? 'connected' : 'disconnected'
+    }
+  });
+});
+
+// Readiness check endpoint (aligned with Redis & Infrastructure contract)
+app.get('/ready', (_req: Request, res: Response) => {
+  const redisReady = Boolean(redisClient.isReady || redisClient.isOpen);
+  if (!redisReady) {
+    res.status(503).json({
+      success: false,
+      message: 'LedgerGuard is not ready',
+      data: {
+        service: 'LedgerGuard',
+        redis: 'disconnected'
+      }
+    });
+    return;
+  }
+
+  res.status(HttpStatus.OK).json({
+    success: true,
+    message: 'LedgerGuard is ready',
+    data: {
+      service: 'LedgerGuard',
+      redis: 'connected'
     }
   });
 });

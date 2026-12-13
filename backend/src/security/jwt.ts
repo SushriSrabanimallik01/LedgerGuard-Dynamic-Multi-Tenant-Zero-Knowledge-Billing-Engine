@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import jwt, { SignOptions, VerifyOptions } from 'jsonwebtoken';
 import { JWTPayload, UserRole } from '@shared/types/auth.types';
 import { ErrorCode } from '@shared/types/api.types';
@@ -85,7 +86,8 @@ export function generateRefreshToken(userId: string, organizationId: string): st
     algorithm: 'HS256',
     expiresIn: securityConfig.jwt.refreshExpiresIn as SignOptions['expiresIn'],
     issuer: securityConfig.jwt.issuer,
-    audience: securityConfig.jwt.audience
+    audience: securityConfig.jwt.audience,
+    jwtid: crypto.randomUUID()
   };
 
   return jwt.sign({ sub: userId, organizationId }, securityConfig.jwt.refreshSecret, options);
@@ -162,7 +164,12 @@ export function verifyAccessToken(token: string): JWTPayload {
  * @param token - Raw refresh token string
  * @returns Decoded payload containing sub and organizationId
  */
-export function verifyRefreshToken(token: string): { sub: string; organizationId: string } {
+export function verifyRefreshToken(token: string): {
+  sub: string;
+  organizationId: string;
+  jti?: string;
+  exp?: number;
+} {
   if (!token || typeof token !== 'string') {
     throw new AuthSecurityError(
       'Refresh token is missing or malformed',
@@ -181,6 +188,8 @@ export function verifyRefreshToken(token: string): { sub: string; organizationId
     const decoded = jwt.verify(token, securityConfig.jwt.refreshSecret, options) as {
       sub: string;
       organizationId: string;
+      jti?: string;
+      exp?: number;
     };
 
     if (!decoded.sub || !decoded.organizationId) {

@@ -6,6 +6,7 @@ import {
 } from '../security/jwt';
 import { comparePassword } from '../security/password';
 import { securityConfig } from '../security/securityConfig';
+import { buildRevocationKey, getTokenBlacklistStore } from '../security/tokenBlacklist';
 import { IUser, LoginResponseData, UserRole } from '@shared/types/auth.types';
 import {
   ApiResponseSuccess,
@@ -124,14 +125,10 @@ export async function login(
 /**
  * Refresh Access Token Handler
  *
- * Current Design:
+ * Security Guarantees:
  * - Uses dedicated cryptographic secret (JWT_REFRESH_SECRET) separated from access tokens.
- * - Confirms that user exists in database and is currently active.
- *
- * Security Limitation & Roadmap:
- * - Current refresh tokens are stateless JWTs verified by cryptographic signature and expiration.
- * - Revocation (blacklisting compromised refresh tokens) will integrate with Purnima's Redis
- *   module (`backend/src/redis/`) when Redis infrastructure is deployed.
+ * - Rejects refresh tokens revoked via /api/v1/auth/logout (Redis-backed with in-memory fallback).
+ * - Confirms that user exists in repository and is currently active.
  */
 export async function refresh(
   req: Request<unknown, unknown, RefreshTokenInput>,
@@ -141,6 +138,19 @@ export async function refresh(
 
   try {
     const decoded = verifyRefreshToken(refreshToken);
+
+    const blacklist = getTokenBlacklistStore();
+    const revocationKey = buildRevocationKey(refreshToken, decoded.jti);
+    if (await blacklist.isRevoked(revocationKey)) {
+      res.status(HttpStatus.UNAUTHORIZED).json({
+        success: false,
+        message: 'Refresh token has been revoked',
+        error: {
+          code: ErrorCode.AUTH_TOKEN_INVALID
+        }
+      });
+      return;
+    }
 
     const userRepo = getUserRepository();
     const user = await userRepo.findById(decoded.sub);
@@ -168,6 +178,43 @@ export async function refresh(
       data: {
         accessToken: newAccessToken,
         expiresIn: securityConfig.jwt.expiresIn
+      }
+    });
+  } catch {
+    res.status(HttpStatus.UNAUTHORIZED).json({
+      success: false,
+      message: 'Invalid or expired refresh token',
+      error: {
+        code: ErrorCode.AUTH_TOKEN_INVALID
+      }
+    });
+  }
+}
+
+/**
+ * Logout / Refresh Token Revocation Handler
+ * Revokes the provided refresh token until its natural expiration timestamp.
+ */
+export async function logout(
+  req: Request<unknown, unknown, RefreshTokenInput>,
+  res: Response<ApiResponseSuccess<{ revoked: boolean }> | ApiResponseError>
+): Promise<void> {
+  const { refreshToken } = req.body;
+
+  try {
+    const decoded = verifyRefreshToken(refreshToken);
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const remainingTtl = decoded.exp ? Math.max(1, decoded.exp - nowSeconds) : 7 * 24 * 60 * 60;
+
+    const blacklist = getTokenBlacklistStore();
+    const revocationKey = buildRevocationKey(refreshToken, decoded.jti);
+    await blacklist.revoke(revocationKey, remainingTtl);
+
+    res.status(HttpStatus.OK).json({
+      success: true,
+      message: 'Logged out successfully',
+      data: {
+        revoked: true
       }
     });
   } catch {

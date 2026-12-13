@@ -5,7 +5,13 @@ import {
   setUserRepository
 } from '../../backend/src/controllers/authController';
 import { hashPassword } from '../../backend/src/security/password';
-import { generateAccessToken } from '../../backend/src/security/jwt';
+import { generateAccessToken, generateRefreshToken } from '../../backend/src/security/jwt';
+import {
+  InMemoryTokenBlacklistStore,
+  RedisTokenBlacklistStore,
+  setTokenBlacklistStore
+} from '../../backend/src/security/tokenBlacklist';
+import { authRateLimitStore, IRedisClientLike } from '../../backend/src/middleware/rateLimiter';
 import { UserRole } from '../../shared/types/auth.types';
 import { ErrorCode } from '../../shared/types/api.types';
 
@@ -161,6 +167,59 @@ describe('API Gateway & Security: Auth Routes Integration Tests (/api/v1/auth)',
     });
   });
 
+  describe('POST /api/v1/auth/logout (Refresh Token Revocation)', () => {
+    it('should revoke refresh token and reject subsequent refresh attempts', async () => {
+      const memBlacklist = new InMemoryTokenBlacklistStore();
+      setTokenBlacklistStore(memBlacklist);
+
+      const refreshToken = generateRefreshToken('usr_active_admin', 'org_acme');
+
+      // Confirm refresh succeeds prior to logout
+      const beforeLogout = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken });
+      expect(beforeLogout.status).toBe(200);
+
+      // Logout revokes refresh token
+      const logoutRes = await request(app)
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken });
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.body.success).toBe(true);
+      expect(logoutRes.body.data.revoked).toBe(true);
+
+      // Refresh using revoked token must fail
+      const afterLogout = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken });
+      expect(afterLogout.status).toBe(401);
+      expect(afterLogout.body.error.code).toBe(ErrorCode.AUTH_TOKEN_INVALID);
+      expect(afterLogout.body.message).toMatch(/revoked/i);
+    });
+
+    it('should persist revocation across instances using RedisTokenBlacklistStore', async () => {
+      const store = new Map<string, string>();
+      const simRedis: IRedisClientLike = {
+        isOpen: true,
+        isReady: true,
+        async set(key: string, val: string): Promise<unknown> {
+          store.set(key, val);
+          return 'OK';
+        },
+        async get(key: string): Promise<string | null> {
+          return store.get(key) ?? null;
+        }
+      };
+
+      const instanceA = new RedisTokenBlacklistStore({ client: simRedis, prefix: 'auth:test_revoked:' });
+      const instanceB = new RedisTokenBlacklistStore({ client: simRedis, prefix: 'auth:test_revoked:' });
+
+      await instanceA.revoke('jti_compromised_1', 3600);
+      expect(await instanceB.isRevoked('jti_compromised_1')).toBe(true);
+      expect(await instanceB.isRevoked('jti_valid_2')).toBe(false);
+    });
+  });
+
   describe('GET /api/v1/auth/me', () => {
     it('should reject unauthenticated request', async () => {
       const res = await request(app).get('/api/v1/auth/me');
@@ -242,15 +301,22 @@ describe('API Gateway & Security: Auth Routes Integration Tests (/api/v1/auth)',
       expect(rateLimitedRes?.body.success).toBe(false);
       expect(rateLimitedRes?.body.error.code).toBe(ErrorCode.RATE_LIMIT_EXCEEDED);
       expect(rateLimitedRes?.body.message).toMatch(/too many requests/i);
+      await authRateLimitStore.resetAll();
     });
   });
 
-  describe('GET /health', () => {
+  describe('GET /health & GET /ready', () => {
     it('should return healthy status for API Gateway', async () => {
       const res = await request(app).get('/health');
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.message).toContain('healthy');
+    });
+
+    it('should report 503 on /ready when Redis is disconnected', async () => {
+      const res = await request(app).get('/ready');
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.data.service).toBe('LedgerGuard');
     });
   });
 

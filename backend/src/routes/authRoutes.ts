@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { login, refresh, getCurrentUser } from '../controllers/authController';
+import { login, refresh, logout, getCurrentUser } from '../controllers/authController';
 import { validateBody, loginSchema, refreshTokenSchema } from '../validators/authValidator';
 import { authenticate } from '../middleware/authenticate';
 import { authRateLimiter } from '../middleware/rateLimiter';
@@ -27,6 +27,17 @@ router.post(
   '/refresh',
   validateBody(refreshTokenSchema),
   refresh
+);
+
+/**
+ * @route   POST /api/v1/auth/logout
+ * @desc    Revoke a refresh token so it can no longer be exchanged for access tokens
+ * @access  Public (Validated)
+ */
+router.post(
+  '/logout',
+  validateBody(refreshTokenSchema),
+  logout
 );
 
 /**
