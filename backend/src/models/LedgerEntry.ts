@@ -1,7 +1,12 @@
 import mongoose, { Schema, Document } from "mongoose";
-import { ILedgerEntry } from "../shared/types/billing.types";
 
-export interface ILedgerEntryDocument extends ILedgerEntry, Document {}
+export interface ILedgerEntry extends Document {
+  tenantId: string;
+  amount: number;
+  type: "CREDIT" | "DEBIT";
+  description: string;
+  transactionId: string;
+}
 
 const LedgerEntrySchema: Schema = new Schema(
   {
@@ -14,4 +19,4 @@ const LedgerEntrySchema: Schema = new Schema(
   { timestamps: true }
 );
 
-export default mongoose.model<ILedgerEntryDocument>("LedgerEntry", LedgerEntrySchema);
+export default mongoose.model<ILedgerEntry>("LedgerEntry", LedgerEntrySchema);

@@ -1,21 +1,26 @@
-import LedgerEntry from "../models/LedgerEntry";
-import { ILedgerEntry } from "../shared/types/billing.types";
+import { ClientSession } from "mongoose";
+import LedgerEntry, { ILedgerEntry } from "../models/LedgerEntry";
 
 export async function recordTransaction(
   tenantId: string,
   amount: number,
   type: "CREDIT" | "DEBIT",
   description: string,
-  transactionId: string
+  transactionId: string,
+  session?: ClientSession
 ): Promise<ILedgerEntry> {
-  
-  const entry = await LedgerEntry.create({
+  const payload = {
     tenantId,
     amount,
     type,
     description,
     transactionId
-  });
+  };
 
-  return entry;
+  if (session) {
+    const docs = await LedgerEntry.create([payload], { session });
+    return docs[0];
+  }
+
+  return await LedgerEntry.create(payload);
 }

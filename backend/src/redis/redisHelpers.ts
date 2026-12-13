@@ -10,13 +10,16 @@ export async function getRedisValue(
 ): Promise<string | null> {
     return await redisClient.get(key);
 }
-
 export async function setRedisValue(
     key: string,
     value: string,
     expirySeconds?: number
 ): Promise<void> {
-    if (expirySeconds) {
+    if (expirySeconds !== undefined) {
+        if (!Number.isInteger(expirySeconds) || expirySeconds <= 0) {
+            throw new Error("Expiry must be a positive integer");
+        }
+
         await redisClient.set(key, value, {
             EX: expirySeconds
         });
@@ -24,7 +27,6 @@ export async function setRedisValue(
         await redisClient.set(key, value);
     }
 }
-
 export async function removeRedisValue(
     key: string
 ): Promise<void> {

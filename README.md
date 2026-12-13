@@ -1,161 +1,207 @@
-# LedgerGuard-Dynamic-Multi-Tenant-Zero-Knowledge-Billing-Engine
- A secure multi-tenant billing engine built with the MERN stack, featuring isolated tenant data, JWT-based authentication, Redis distributed locks, and MongoDB ACID transactions to ensure reliable, duplicate-free billing and transaction integrity.
+# LedgerGuard: Dynamic Multi-Tenant Zero-Knowledge Billing Engine
 
+A secure and scalable billing engine designed to support multiple tenants with reliable transaction processing, Redis caching, distributed locking, Docker deployment, and infrastructure monitoring.
 
-# Overview
+## Project Overview
 
-LedgerGuard is a frontend-focused billing and invoice management dashboard built using React and Vite.
-The project aims to provide a centralized interface for managing billing activities, monitoring invoice statuses, and viewing financial information through a clean, professional dashboard.
+LedgerGuard aims to provide:
 
-It currently includes a dashboard interface, login and registration pages, and client-side form validation.
+- Multi-tenant data isolation
+- Secure authentication and authorization
+- Redis caching
+- Distributed locking
+- Duplicate transaction prevention
+- Reliable billing operations
+- Docker-based deployment
+- Infrastructure monitoring and testing
 
-The project is being developed incrementally, with backend integration and database-driven authentication planned for upcoming development phases.
+## Technology Stack
 
-# Objectives
+### Backend
+- Node.js
+- TypeScript
+- Redis
+- Express.js (planned)
 
-- Build a professional financial dashboard.
-- Create a structured interface for invoice management.
-- Display financial statistics and transaction information.
-- Implement login and registration interfaces.
-- Validate user input using JavaScript.
-- Develop a scalable foundation for future backend and database integration.
+### Database
+- MongoDB (planned)
 
-# Features Implemented
+### DevOps and Monitoring
+- Docker
+- Docker Compose
+- Prometheus
+- Grafana
+- Redis Exporter
 
-# 1. Dashboard
-- Dark fintech-inspired user interface.
-- Sidebar navigation.
-- Responsive dashboard layout.
-- Financial statistics cards.
-- Revenue visualization.
-- Recent transactions section.
-- Invoice creation interface.
+### Testing
+- Node.js Test Runner
+- TSX
 
-# 2. Login Interface
-- Email and password fields.
-- Required-field validation.
-- Email format validation.
-- Login form submission handling.
+## Project Structure
 
-# 3. Registration Interface
-- Full name, email and password fields.
-- Password confirmation.
-- Minimum password length validation.
-- Password matching validation.
-- Required-field validation.
-
-# 4. Navigation
-- Login-to-registration navigation.
-- Registration-to-login navigation.
-- Dashboard access after successful demo login.
-
-**Current authentication limitation:** Authentication is currently frontend-only. One registered account is held temporarily in React state. Data is not persisted across browser refreshes, and this implementation is not suitable for production authentication.
-
-# Technology Stack
-
-| Technology |---------------| Purpose |
-
-| React |----------------| Frontend user interface |
-| Vite |-----------------| Development server and build tool |
-| JavaScript (ES6+) |----| Application logic and validation |
-| CSS3 |-----------------| Styling and responsive layout |
-| Lucide React |---------| Interface icons |
-
-
-# Project Structure
-(FRONTEND)
+```text
 LedgerGuard/
-│
-├── client/
-│   ├── public/
-│   │
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Sidebar.jsx
-│   │   │   └── Topbar.jsx
-│   │   │
-│   │   ├── pages/
-│   │   │   ├── Dashboard.jsx
-│   │   │   └── auth/
-│   │   │       ├── Login.jsx
-│   │   │       └── Register.jsx
-│   │   │
-│   │   ├── data/
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
-│   │
-│   ├── index.html
-│   ├── package.json
-│   └── package-lock.json
-│
-├── .gitignore
-└── README.md
+|
+|-- .github/
+|   |-- workflows/
+|       |-- ci.yml
+|
+|-- backend/
+|   |-- src/
+|   |   |-- config/
+|   |   |   |-- redis.ts
+|   |   |-- redis/
+|   |   |   |-- cacheManager.ts
+|   |   |   |-- redisHelpers.ts
+|   |   |   |-- redisLock.ts
+|   |   |-- index.ts
+|   |-- Dockerfile
+|   |-- package.json
+|   |-- tsconfig.json
+|
+|-- infrastructure/
+|   |-- monitoring/
+|       |-- prometheus.yml
+|       |-- alerts.yml
+|
+|-- tests/
+|   |-- infrastructure/
+|       |-- redis.test.ts
+|
+|-- docker-compose.yml
+|-- README.md
+```
 
+## Redis Features
 
-## Current Development Status
+- Redis connection management
+- Cache management
+- Redis helper functions
+- Distributed locking
+- Lock acquisition and release
+- Automatic key expiration
+- Duplicate operation prevention
 
-| Module -------------------------------------------------------| Status |
+## Docker Deployment
 
-| React project setup -----------------------------------------| Completed |
-| Dashboard UI ------------------------------------------------| Completed |
-| Sidebar navigation ------------------------------------------| Completed |
-| Topbar ------------------------------------------------------| Completed |
-| Invoice interface -------------------------------------| Initial implementation |
-| Login page --------------------------------------------------| Completed |
-| Registration page -------------------------------------------| Completed |
-| JavaScript form validation ----------------------------------| Completed |
-| Temporary demo login flow -----------------------------------| Completed |
-| Backend API -------------------------------------------------| Planned |
-| MongoDB integration -----------------------------------------| Planned |
-| Secure password storage -------------------------------------| Planned |
-| JWT-based authentication ------------------------------------| Planned |
-| Persistent user accounts ------------------------------------| Planned |
+Build and start all services:
 
-# Future Roadmap
+```bash
+docker compose up --build -d
+```
 
--  MongoDB Atlas database integration.
--  Node.js and Express backend.
--  User registration API.
--  Password hashing using bcrypt.
--  JWT-based authentication.
--  Persistent user accounts.
--  Protected dashboard routes.
--  Functional logout.
--  Invoice CRUD operations.
--  Financial reporting and analytics.
--  Improved deployment and production configuration.
+Check running containers:
 
+```bash
+docker compose ps
+```
 
-# Contribution
+Check backend health:
 
-This project is currently under active development.
+```bash
+curl http://localhost:3000/health
+```
 
- 
+Stop containers:
 
- ---
+```bash
+docker compose down
+```
 
-## ⚙️ Backend: Billing, Analytics & Ledger Engine
+## Monitoring
 
-The backend is built with **Node.js, Express, TypeScript, and MongoDB**. 
+LedgerGuard uses Prometheus, Redis Exporter, and Grafana for infrastructure monitoring.
 
-### Key Features:
-- **Idempotency Engine:** Prevents double-charging using MongoDB unique constraints and Purnima's Redis distributed locks.
-- **Ledger System:** Every successful payment automatically writes a permanent, unchangeable record to the `LedgerEntry` collection.
-- **Analytics API:** Uses MongoDB Aggregation pipelines to calculate real-time usage costs per tenant.
-- **Security & Validation:** Strict input validation using `billingValidator.ts` and secure JWT routes.
+### Monitoring Services
 
-### 🚀 How to Run the Backend:
-1. Navigate to the backend folder: `cd backend`
-2. Install dependencies: `npm install`
-3. Create a `.env` file with your `MONGO_URI`, `PORT=5000`, and Redis configuration.
-4. Start the server: `npx ts-node src/server.ts`
+| Service | URL |
+|---|---|
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3001 |
+| Redis Exporter | http://localhost:9121/metrics |
 
-### 🔌 API Endpoints:
-- `POST /api/pay` - Process a new payment
-- `GET /api/analytics/:tenantId` - Get usage metrics
-- `GET /api/ledger/:tenantId` - View permanent transaction history
+### Grafana Dashboard
 
-### 🧪 Testing:
-- **Automated Unit Tests:** `npm test` (Uses Jest & Mocks)
-- **Load Testing:** `k6 run load-test.js` (Simulates 50 concurrent users)
+Grafana provides Redis monitoring dashboards, including:
+
+- Redis memory usage
+- Connected clients
+- Total commands
+- Cache hits and misses
+- Network I/O
+- Database statistics
+
+Configure Prometheus as the Grafana data source and import a Redis Exporter dashboard.
+
+## Environment Configuration
+
+Create a `.env` file inside the backend folder if running the application locally.
+
+```env
+PORT=3000
+REDIS_URL=redis://localhost:6379
+```
+
+Never upload actual environment secrets to GitHub.
+
+## Testing
+
+Build the backend:
+
+```bash
+cd backend
+npm run build
+```
+
+Run Redis infrastructure tests:
+
+```bash
+npm test
+```
+
+## Continuous Integration
+
+GitHub Actions automatically runs:
+
+- Dependency installation
+- Backend TypeScript build
+- Redis infrastructure tests
+
+Workflow location:
+
+```text
+.github/workflows/ci.yml
+```
+
+## Current Implementation
+
+- Redis integration
+- Redis caching utilities
+- Distributed locking
+- Backend health endpoint
+- Docker containerization
+- Docker health checks
+- Redis infrastructure tests
+- Prometheus monitoring
+- Redis Exporter integration
+- Grafana dashboard
+- GitHub Actions CI workflow
+
+## Future Implementation
+
+- Multi-tenant authentication
+- Billing APIs
+- MongoDB integration
+- Zero-knowledge security features
+- Transaction management
+- Advanced monitoring and analytics
+Project maintenance update - December 2026
+
+## Service Health Verification
+
+LedgerGuard uses Redis for caching and distributed locking.
+The backend provides a readiness endpoint at GET /ready
+to verify that the application and Redis connection are working.
+Docker Compose manages the backend, MongoDB, Redis,
+Prometheus, Grafana, and Redis Exporter services.
+
