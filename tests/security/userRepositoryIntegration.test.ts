@@ -13,6 +13,9 @@ import { hashPassword } from '../../backend/src/security/password';
 import { verifyAccessToken, generateRefreshToken } from '../../backend/src/security/jwt';
 import { UserRole } from '../../shared/types/auth.types';
 import { ErrorCode } from '../../shared/types/api.types';
+import UserModel, { mongooseUserModelAdapter } from '../../backend/src/models/User';
+import OrganizationModel, { mongooseOrganizationModelAdapter } from '../../backend/src/models/Organization';
+import { resolveTenantDbName, getTenantConnection } from '../../backend/src/database/tenantConnection';
 
 /**
  * DB-Backed User Repository Integration Test
@@ -264,5 +267,17 @@ describe('Security Integration: DB-Backed Authentication Repository', () => {
     expect(res.body.message).toBe('An unexpected error occurred during login');
     // Ensure raw database error is NOT leaked in the response body
     expect(JSON.stringify(res.body)).not.toMatch(/MongoNetworkTimeoutException/i);
+  });
+
+  // 9. Mongoose User, Organization & Tenant Connection Router Contracts
+  it('should define Mongoose User and Organization schemas and safe tenant DB routing', () => {
+    expect(UserModel.modelName).toBe('User');
+    expect(OrganizationModel.modelName).toBe('Organization');
+    expect(typeof mongooseUserModelAdapter.findOne).toBe('function');
+    expect(typeof mongooseOrganizationModelAdapter.findOne).toBe('function');
+
+    expect(resolveTenantDbName('org_Alpha-01')).toBe('ledgerguard_tenant_org_alpha-01');
+    expect(() => resolveTenantDbName('invalid db/name')).toThrow(/Invalid tenant identifier/i);
+    expect(() => getTenantConnection('org_acme')).toThrow(/not active/i);
   });
 });

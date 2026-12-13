@@ -1,14 +1,16 @@
-
 name: LedgerGuard CI
 
 on:
   push:
     branches:
-      - Purnima
+      - integration/ledgerguard
       - main
+      - feature/**
+      - Purnima
   pull_request:
     branches:
       - main
+      - integration/ledgerguard
 
 jobs:
   backend-build-and-test:
@@ -16,36 +18,55 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
 
-      - name: Install dependencies
-        working-directory: backend
+      - name: Install root dependencies
         run: npm ci
 
-      - name: Build backend
-        working-directory: backend
-        run: npm run build
+      - name: TypeScript type check & build
+        run: |
+          npx tsc --noEmit
+          npm run build
 
-      - name: Run Redis infrastructure tests
+      - name: Run Security, Billing, and Config Tests
+        run: npx jest tests/security tests/billing tests/infrastructure/redisConfig.test.ts --runInBand
+
+      - name: Run Live Redis Infrastructure Tests
         run: |
           docker run -d \
             --name ledgerguard-test-redis \
             -p 6379:6379 \
             redis:7-alpine
 
-          for i in {1..10}; do
+          for i in {1..15}; do
             if docker exec ledgerguard-test-redis redis-cli ping; then
               break
             fi
             sleep 2
           done
 
-          cd backend
-          npm test
+          npx jest tests/infrastructure/redis.test.ts --runInBand
+
+  frontend-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and build frontend
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build

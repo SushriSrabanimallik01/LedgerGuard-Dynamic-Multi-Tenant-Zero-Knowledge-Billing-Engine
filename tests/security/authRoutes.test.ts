@@ -220,6 +220,59 @@ describe('API Gateway & Security: Auth Routes Integration Tests (/api/v1/auth)',
     });
   });
 
+  describe('POST /api/v1/auth/register', () => {
+    afterEach(async () => {
+      await authRateLimitStore.resetAll();
+    });
+
+    it('should register a new user, hash password, and return tokens (201)', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email: 'newuser@acme.com',
+          password: 'StrongPassword@2026!',
+          role: UserRole.BILLING_MANAGER,
+          organizationId: 'org_acme'
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.accessToken).toBeDefined();
+      expect(res.body.data.refreshToken).toBeDefined();
+      expect(res.body.data.user.email).toBe('newuser@acme.com');
+      expect(res.body.data.user.role).toBe(UserRole.BILLING_MANAGER);
+      expect(res.body.data.user.organizationId).toBe('org_acme');
+    });
+
+    it('should reject duplicate email registration with 409 CONFLICT', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email: 'admin@acme.com',
+          password: 'StrongPassword@2026!',
+          role: UserRole.MEMBER,
+          organizationId: 'org_acme'
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should block self-registration with super_admin role (403)', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email: 'attacker@acme.com',
+          password: 'StrongPassword@2026!',
+          role: UserRole.SUPER_ADMIN,
+          organizationId: 'org_acme'
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe(ErrorCode.FORBIDDEN_INSUFFICIENT_ROLE);
+    });
+  });
+
   describe('GET /api/v1/auth/me', () => {
     it('should reject unauthenticated request', async () => {
       const res = await request(app).get('/api/v1/auth/me');

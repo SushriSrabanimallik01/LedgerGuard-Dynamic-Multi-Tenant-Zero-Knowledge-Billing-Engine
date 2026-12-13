@@ -2,12 +2,19 @@ import "dotenv/config";
 import app from "./app";
 import { connectRedis, disconnectRedis } from "./config/redis";
 import { connectDatabase, disconnectDatabase } from "./config/database";
+import { mongooseUserModelAdapter } from "./models/User";
+import { mongooseOrganizationModelAdapter } from "./models/Organization";
+import { setUserRepository, MongoUserRepository } from "./repositories/userRepository";
+import { setPublicKeyRepository, MongoPublicKeyRepository } from "./middleware/verifySignature";
 
 const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   try {
     await connectDatabase();
+    setUserRepository(new MongoUserRepository(mongooseUserModelAdapter));
+    setPublicKeyRepository(new MongoPublicKeyRepository(mongooseOrganizationModelAdapter));
+
     await connectRedis();
 
     const server = app.listen(PORT, () => {

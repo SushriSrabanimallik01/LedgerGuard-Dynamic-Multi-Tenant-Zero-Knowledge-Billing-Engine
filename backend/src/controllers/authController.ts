@@ -4,7 +4,7 @@ import {
   generateRefreshToken,
   verifyRefreshToken
 } from '../security/jwt';
-import { comparePassword } from '../security/password';
+import { comparePassword, hashPassword } from '../security/password';
 import { securityConfig } from '../security/securityConfig';
 import { buildRevocationKey, getTokenBlacklistStore } from '../security/tokenBlacklist';
 import { IUser, LoginResponseData, UserRole } from '@shared/types/auth.types';
@@ -14,7 +14,7 @@ import {
   ErrorCode,
   HttpStatus
 } from '@shared/types/api.types';
-import { LoginInput, RefreshTokenInput } from '../validators/authValidator';
+import { LoginInput, RefreshTokenInput, RegisterUserInput } from '../validators/authValidator';
 import {
   IUserRepository,
   InMemoryUserRepository,
@@ -39,6 +39,87 @@ export {
  * mitigating timing-based user enumeration side channels.
  */
 const DUMMY_PASSWORD_HASH = '$2a$12$mrDu.ju4jNcwAkvYM05rzu0tzfhqh7frPJgSOfZJQppIhCkXSaXfa';
+
+/**
+ * User Registration Handler
+ * Registers a user under an organization workspace using repository abstraction.
+ * Blocks privilege escalation by rejecting self-registration as SUPER_ADMIN.
+ */
+export async function register(
+  req: Request<unknown, unknown, RegisterUserInput>,
+  res: Response<ApiResponseSuccess<LoginResponseData> | ApiResponseError>
+): Promise<void> {
+  const { email, password, role, organizationId } = req.body;
+
+  if (role === UserRole.SUPER_ADMIN) {
+    res.status(HttpStatus.FORBIDDEN).json({
+      success: false,
+      message: 'Forbidden: cannot self-register with super_admin privileges',
+      error: {
+        code: ErrorCode.FORBIDDEN_INSUFFICIENT_ROLE
+      }
+    });
+    return;
+  }
+
+  try {
+    const userRepo = getUserRepository();
+    const existingUser = await userRepo.findByEmail(email);
+
+    if (existingUser) {
+      res.status(HttpStatus.CONFLICT).json({
+        success: false,
+        message: 'An account with this email already exists',
+        error: {
+          code: ErrorCode.BAD_REQUEST
+        }
+      });
+      return;
+    }
+
+    const passwordHash = await hashPassword(password);
+    const createdUser = await userRepo.create({
+      email,
+      passwordHash,
+      role,
+      organizationId,
+      isActive: true
+    });
+
+    const accessToken = generateAccessToken({
+      userId: createdUser.id,
+      email: createdUser.email,
+      role: createdUser.role,
+      organizationId: createdUser.organizationId
+    });
+
+    const refreshToken = generateRefreshToken(createdUser.id, createdUser.organizationId);
+
+    res.status(HttpStatus.CREATED).json({
+      success: true,
+      message: 'Account registered successfully',
+      data: {
+        accessToken,
+        refreshToken,
+        expiresIn: securityConfig.jwt.expiresIn,
+        user: {
+          id: createdUser.id,
+          email: createdUser.email,
+          role: createdUser.role,
+          organizationId: createdUser.organizationId
+        }
+      }
+    });
+  } catch {
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      message: 'An unexpected error occurred during registration',
+      error: {
+        code: ErrorCode.INTERNAL_SERVER_ERROR
+      }
+    });
+  }
+}
 
 /**
  * User Login Handler

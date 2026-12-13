@@ -9,6 +9,7 @@ jest.mock("../../backend/src/models/BillingRecord", () => ({
   default: {
     findOne: jest.fn(),
     create: jest.fn(),
+    deleteOne: jest.fn().mockResolvedValue({ deletedCount: 1 }),
   },
 }));
 
@@ -84,6 +85,21 @@ describe("Billing Engine Tests", () => {
       processPayment(tenantId, amount, transactionId)
     ).rejects.toThrow("Database error");
 
+    expect(releaseLock).toHaveBeenCalled();
+  });
+
+  it("should compensate by deleting billing record if ledger write fails", async () => {
+    (BillingRecord.create as jest.Mock).mockResolvedValue({
+      _id: "rec_rollback_1",
+      ...mockRecord,
+    });
+    (recordTransaction as jest.Mock).mockRejectedValue(new Error("Ledger write failed"));
+
+    await expect(
+      processPayment(tenantId, amount, transactionId)
+    ).rejects.toThrow("Ledger write failed");
+
+    expect(BillingRecord.deleteOne).toHaveBeenCalledWith({ _id: "rec_rollback_1" });
     expect(releaseLock).toHaveBeenCalled();
   });
 });

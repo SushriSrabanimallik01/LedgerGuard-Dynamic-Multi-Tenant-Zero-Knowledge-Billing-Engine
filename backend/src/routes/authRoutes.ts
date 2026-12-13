@@ -1,10 +1,27 @@
 import { Router } from 'express';
-import { login, refresh, logout, getCurrentUser } from '../controllers/authController';
-import { validateBody, loginSchema, refreshTokenSchema } from '../validators/authValidator';
+import { login, register, refresh, logout, getCurrentUser } from '../controllers/authController';
+import {
+  validateBody,
+  loginSchema,
+  refreshTokenSchema,
+  registerUserSchema
+} from '../validators/authValidator';
 import { authenticate } from '../middleware/authenticate';
 import { authRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
+
+/**
+ * @route   POST /api/v1/auth/register
+ * @desc    Register a new user account in an organization workspace
+ * @access  Public (Rate-limited & Zod validated)
+ */
+router.post(
+  '/register',
+  authRateLimiter,
+  validateBody(registerUserSchema),
+  register
+);
 
 /**
  * @route   POST /api/v1/auth/login
