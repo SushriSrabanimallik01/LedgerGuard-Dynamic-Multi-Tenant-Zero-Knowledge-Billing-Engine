@@ -34,8 +34,8 @@ jobs:
           npx tsc --noEmit
           npm run build
 
-      - name: Run Security, Billing, and Config Tests
-        run: npx jest tests/security tests/billing tests/infrastructure/redisConfig.test.ts --runInBand
+      - name: Run Security, Billing, and Redis Unit Tests
+        run: npx jest tests/security tests/billing tests/infrastructure/redisConfig.test.ts tests/infrastructure/redisModules.test.ts --runInBand
 
       - name: Run Live Redis Infrastructure Tests
         run: |
