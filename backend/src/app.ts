@@ -8,6 +8,7 @@ import analyticsRoutes from './routes/analyticsRoutes';
 import ledgerRoutes from './routes/ledgerRoutes';
 
 import { generalRateLimiter } from './middleware/rateLimiter';
+import { rawBodyVerify } from './middleware/verifySignature';
 import redisClient from './config/redis';
 
 import {
@@ -65,7 +66,7 @@ export function resolveTrustProxySetting(
 app.set('trust proxy', resolveTrustProxySetting());
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '10mb', verify: rawBodyVerify }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.use(generalRateLimiter);
@@ -77,16 +78,16 @@ app.get('/health', (_req: Request, res: Response) => {
     data: {
       timestamp: new Date().toISOString(),
       service: 'LedgerGuard',
-      redis: redisClient.isReady ? 'connected' : 'disconnected'
+      redis: redisClient.isReady || redisClient.isOpen ? 'connected' : 'disconnected'
     }
   });
 });
 
+// Readiness check endpoint (aligned with Redis & Infrastructure contract)
 app.get('/ready', (_req: Request, res: Response) => {
-  const redisReady = redisClient.isReady;
-
+  const redisReady = Boolean(redisClient.isReady || redisClient.isOpen);
   if (!redisReady) {
-    return res.status(503).json({
+    res.status(503).json({
       success: false,
       message: 'LedgerGuard is not ready',
       data: {
@@ -94,9 +95,10 @@ app.get('/ready', (_req: Request, res: Response) => {
         redis: 'disconnected'
       }
     });
+    return;
   }
 
-  return res.status(HttpStatus.OK).json({
+  res.status(HttpStatus.OK).json({
     success: true,
     message: 'LedgerGuard is ready',
     data: {

@@ -11,6 +11,7 @@ import {
 } from '../../backend/src/adapters/billingAnalyticsAdapter';
 import jwt from 'jsonwebtoken';
 import { securityConfig } from '../../backend/src/security/securityConfig';
+import realGatewayApp from '../../backend/src/app';
 
 /**
  * Security Integration Boundary Tests: Billing & Analytics
@@ -475,6 +476,72 @@ describe('Security Integration Boundary: Billing & Analytics APIs', () => {
       } as Request;
 
       expect(getTrustedTenantId(mockReq)).toBe('org_test_123');
+    });
+  });
+
+  // 9. Actual Mounted Gateway Routes (backend/src/app.ts + billingRoutes / analyticsRoutes / ledgerRoutes)
+  describe('9. Mounted API Gateway Route Security (app.ts)', () => {
+    it('should reject unauthenticated POST /api/v1/billing/payment with 401 AUTH_TOKEN_MISSING', async () => {
+      const res = await request(realGatewayApp)
+        .post('/api/v1/billing/payment')
+        .send({ tenantId: 'org_tenant_a', amount: 100, transactionId: 'tx_unauth' });
+
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe(ErrorCode.AUTH_TOKEN_MISSING);
+    });
+
+    it('should reject Tenant A spoofing Tenant B on POST /api/v1/billing/payment and /pay with 403', async () => {
+      const resPayment = await request(realGatewayApp)
+        .post('/api/v1/billing/payment')
+        .set('Authorization', `Bearer ${tenantAAdminToken}`)
+        .send({ tenantId: 'org_tenant_b', amount: 100, transactionId: 'tx_spoof_1' });
+
+      expect(resPayment.status).toBe(403);
+      expect(resPayment.body.error.code).toBe(ErrorCode.FORBIDDEN_TENANT_ACCESS);
+
+      const resPayAlias = await request(realGatewayApp)
+        .post('/api/v1/billing/pay')
+        .set('Authorization', `Bearer ${tenantAAdminToken}`)
+        .send({ tenantId: 'org_tenant_b', amount: 100, transactionId: 'tx_spoof_2' });
+
+      expect(resPayAlias.status).toBe(403);
+      expect(resPayAlias.body.error.code).toBe(ErrorCode.FORBIDDEN_TENANT_ACCESS);
+    });
+
+    it('should reject MEMBER role on POST /api/v1/billing/payment with 403 FORBIDDEN_INSUFFICIENT_ROLE', async () => {
+      const res = await request(realGatewayApp)
+        .post('/api/v1/billing/payment')
+        .set('Authorization', `Bearer ${tenantAMemberToken}`)
+        .send({ tenantId: 'org_tenant_a', amount: 100, transactionId: 'tx_member_deny' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe(ErrorCode.FORBIDDEN_INSUFFICIENT_ROLE);
+    });
+
+    it('should enforce RSA signature headers on POST /api/v1/billing/payment/signed', async () => {
+      const res = await request(realGatewayApp)
+        .post('/api/v1/billing/payment/signed')
+        .set('Authorization', `Bearer ${tenantAAdminToken}`)
+        .send({ tenantId: 'org_tenant_a', amount: 100, transactionId: 'tx_signed_missing' });
+
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe(ErrorCode.SIGNATURE_HEADER_MISSING);
+    });
+
+    it('should reject cross-tenant reads on GET /api/v1/analytics/:tenantId and /api/v1/ledger/:tenantId', async () => {
+      const analyticsRes = await request(realGatewayApp)
+        .get('/api/v1/analytics/org_tenant_b')
+        .set('Authorization', `Bearer ${tenantAAdminToken}`);
+
+      expect(analyticsRes.status).toBe(403);
+      expect(analyticsRes.body.error.code).toBe(ErrorCode.FORBIDDEN_TENANT_ACCESS);
+
+      const ledgerRes = await request(realGatewayApp)
+        .get('/api/v1/ledger/org_tenant_b')
+        .set('Authorization', `Bearer ${tenantAAdminToken}`);
+
+      expect(ledgerRes.status).toBe(403);
+      expect(ledgerRes.body.error.code).toBe(ErrorCode.FORBIDDEN_TENANT_ACCESS);
     });
   });
 });

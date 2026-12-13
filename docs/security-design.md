@@ -11,13 +11,13 @@
 
 | Component | Stage | Status for 26 Nov Mid-Evaluation |
 |---|---|---|
-| **JWT Authentication Engine** | Stage 1 | **Included (Active Deliverable)** |
-| **Password Security & Complexity** | Stage 1 | **Included (Active Deliverable)** |
-| **Role-Based Access Control (RBAC)** | Stage 2 | **Included (Active Deliverable)** |
-| **Tenant Isolation & Anti-Spoofing** | Stage 2 | **Included (Active Deliverable)** |
-| **Rate Limiting & Hardening** | Stage 4 | **Included (Active Deliverable)** |
-| **Security Unit & Integration Tests** | Stage 5 | **Included (35 Tests Active)** |
-| **RSA Request Signature Verification** | Stage 3 | **Deferred (Stage 3 Roadmap Specification)** |
+| **JWT Authentication Engine** | Stage 1 | **Implemented & Verified** |
+| **Password Security & Complexity** | Stage 1 | **Implemented & Verified** |
+| **Role-Based Access Control (RBAC)** | Stage 2 | **Implemented & Verified** |
+| **Tenant Isolation & Anti-Spoofing** | Stage 2 | **Implemented & Verified** |
+| **RSA Request Signature Verification** | Stage 3 | **Implemented & Hardened (`rawBody`, query signing, Redis `SET NX` nonces, tenant key binding)** |
+| **Rate Limiting & Refresh Revocation** | Stage 4 | **Implemented & Verified (Atomic Lua Redis Rate Limiter + `/logout` Redis Blacklist)** |
+| **Security Unit & Integration Tests** | Stage 5 | **All 9 Security Test Suites Active** |
 
 ---
 
@@ -91,17 +91,16 @@ Role hierarchy and permissions:
 
 ---
 
-## 4. RSA Request Verification Protocol (Stage 3 Roadmap — Deferred Post Mid-Evaluation)
+## 4. RSA Request Verification Protocol (Stage 3 — Implemented & Hardened)
 
-> **Note on Project Timeline:** This section details the complete protocol specification for RSA-PSS request verification. Per the project milestone plan, implementation and billing-route integration for this stage are scheduled for Stage 3 (post mid-evaluation), following coordination with Bhaskar on protected billing mutation endpoints.
-
-To ensure cryptographic non-repudiation, payload integrity, and replay prevention, sensitive billing endpoints will require RSA digital signatures in Stage 3.
+To ensure cryptographic non-repudiation, payload integrity, and replay prevention, sensitive billing endpoints support RSA-PSS digital signatures (`verifySignature.ts` and `signedBillingSecurityPipeline` in `billingAnalyticsAdapter.ts`).
 
 ### 4.1 Cryptographic Parameters
 - **Algorithm:** `RSA-PSS` with `SHA-256` digest
 - **Salt Length:** `crypto.constants.RSA_PSS_SALTLEN_DIGEST` (32 bytes)
 - **Key Format:** PEM format (SPKI for Public Key, PKCS#8 for Private Key)
 - **Key Length:** 2048-bit RSA
+- **Tenant Key Binding:** Verified keys bound to an organization reject cross-tenant key usage with HTTP `403 FORBIDDEN_TENANT_ACCESS` (supports `MongoPublicKeyRepository` for Aniket's Organization schema).
 
 ### 4.2 Required HTTP Headers
 | Header Name | Type | Description |
@@ -124,16 +123,14 @@ BODY_HASH
 
 Where:
 - `METHOD`: Uppercase HTTP verb (e.g. `POST`, `PUT`, `DELETE`).
-- `PATH`: Normalized URL path without query string (e.g. `/api/v1/billing/charges`).
+- `PATH`: Full request target including path and query string (`req.originalUrl`, e.g. `/api/v1/billing/charges?tier=enterprise`) so query parameters cannot be tampered with in transit.
 - `TIMESTAMP`: The exact value sent in the `x-timestamp` header.
 - `NONCE`: The exact value sent in the `x-nonce` header.
-- `BODY_HASH`: Hex-encoded SHA-256 hash of the raw JSON request body (`crypto.createHash('sha256').update(body).digest('hex')`). Empty string if no body.
+- `BODY_HASH`: Hex-encoded SHA-256 hash of the raw incoming request body bytes (`req.rawBody` captured via `express.json({ verify: rawBodyVerify })`, or empty string if no body).
 
 ### 4.4 Replay Attack Mitigation
 1. **Timestamp Window:** Requests older than 300 seconds (5 minutes) or drifting more than 300 seconds into the future are rejected (`SIGNATURE_TIMESTAMP_EXPIRED`).
-2. **Nonce Store:** Nonces are recorded and rejected if reused within the 300-second window (`SIGNATURE_NONCE_REPLAYED`).
-   - Development: Handled by `InMemoryNonceStore`.
-   - Production: Backed by Redis distributed cache (Purnima).
+2. **Atomic Distributed Nonce Store (`RedisNonceStore`):** After cryptographic signature verification succeeds, nonces are atomically consumed via `SET rsa:nonce:<nonce> 1 EX 300 NX` backed by Purnima's shared `redisClient` (preventing concurrent TOCTOU replay races), with bounded `InMemoryNonceStore` fallback during Redis outages.
 
 ---
 
